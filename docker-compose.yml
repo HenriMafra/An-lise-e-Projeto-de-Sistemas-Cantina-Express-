@@ -1,0 +1,25 @@
+# Infraestrutura de desenvolvimento: banco PostgreSQL + Mailpit (caixa de e-mail falsa).
+#   docker compose up -d
+# Mailpit: http://localhost:8025 (veja os e-mails de confirmação e de "pedido pronto")
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: cantina
+    ports: ['5432:5432']
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+      - ./infra/initdb.sql:/docker-entrypoint-initdb.d/initdb.sql:ro # cria o banco de testes
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ['8025:8025', '1025:1025']
+
+volumes:
+  dbdata:

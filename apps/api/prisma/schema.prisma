@@ -1,0 +1,74 @@
+// Modelo de dados do Cantina Express (camada Model do MVC).
+// Valores em dinheiro são guardados em CENTAVOS (Int) para evitar erro de arredondamento de float.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Perfil {
+  CLIENTE
+  ATENDENTE
+  ADMIN
+}
+
+enum CanalNotificacao {
+  EMAIL
+  PUSH
+}
+
+model Usuario {
+  id                String           @id @default(uuid())
+  nome              String
+  email             String           @unique
+  senhaHash         String           @map("senha_hash")
+  perfil            Perfil           @default(CLIENTE)
+  canalNotificacao  CanalNotificacao @default(EMAIL) @map("canal_notificacao")
+  emailConfirmado   Boolean          @default(false) @map("email_confirmado")
+  ativo             Boolean          @default(true)
+  criadoEm          DateTime         @default(now()) @map("criado_em")
+
+  @@map("usuario")
+}
+
+model Produto {
+  id           String              @id @default(uuid())
+  nome         String
+  descricao    String              @default("")
+  categoria    String              @default("Lanches")
+  precoCentavos Int                @map("preco_centavos")
+  fotoUrl      String?             @map("foto_url")
+  ativo        Boolean             @default(true)
+  esgotado     Boolean             @default(false)
+  criadoEm     DateTime            @default(now()) @map("criado_em")
+  atualizadoEm DateTime            @updatedAt @map("atualizado_em")
+  adicionais   ProdutoAdicional[]
+
+  @@index([ativo, categoria])
+  @@map("produto")
+}
+
+model Adicional {
+  id            String             @id @default(uuid())
+  nome          String
+  precoCentavos Int                @map("preco_centavos")
+  ativo         Boolean            @default(true)
+  produtos      ProdutoAdicional[]
+
+  @@map("adicional")
+}
+
+/// Quais adicionais cada produto aceita (N:N)
+model ProdutoAdicional {
+  produtoId   String    @map("produto_id")
+  adicionalId String    @map("adicional_id")
+  produto     Produto   @relation(fields: [produtoId], references: [id], onDelete: Cascade)
+  adicional   Adicional @relation(fields: [adicionalId], references: [id], onDelete: Cascade)
+
+  @@id([produtoId, adicionalId])
+  @@map("produto_adicional")
+}
