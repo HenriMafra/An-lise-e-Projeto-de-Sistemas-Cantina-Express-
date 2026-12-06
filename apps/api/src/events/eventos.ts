@@ -17,6 +17,7 @@ export interface EventosDominio {
     motivo?: string;
   };
   'pagamento.estornado': { pedidoId: string; pagamentoId: string; valorCentavos: number };
+  'usuario.alterado': { usuarioId: string; atorId: string; acao: string; detalhes?: Record<string, string | boolean | null> };
 }
 
 export type Eventos = EventBus<EventosDominio>;

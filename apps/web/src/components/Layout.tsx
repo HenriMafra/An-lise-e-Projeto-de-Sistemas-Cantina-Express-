@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { useCarrinho } from '../carrinho/CarrinhoContext';
 import type { Perfil } from '../lib/tipos';
+import { Notificacoes } from './Notificacoes';
 
 const links: { para: string; texto: string; perfis: Perfil[] }[] = [
   { para: '/', texto: 'Cardápio', perfis: ['CLIENTE', 'ATENDENTE', 'ADMIN'] },
@@ -9,6 +10,9 @@ const links: { para: string; texto: string; perfis: Perfil[] }[] = [
   { para: '/cozinha', texto: 'Cozinha', perfis: ['ATENDENTE', 'ADMIN'] },
   { para: '/admin/produtos', texto: 'Produtos', perfis: ['ADMIN'] },
   { para: '/admin/turnos', texto: 'Turnos', perfis: ['ADMIN'] },
+  { para: '/admin/funcionarios', texto: 'Funcionários', perfis: ['ADMIN'] },
+  { para: '/admin/relatorios', texto: 'Relatórios', perfis: ['ADMIN'] },
+  { para: '/admin/auditoria', texto: 'Auditoria', perfis: ['ADMIN'] },
 ];
 
 export function Layout() {
@@ -47,6 +51,11 @@ export function Layout() {
               )}
             </Link>
           )}
+          {usuario && (
+            <Link to="/conta" className="btn-secundario px-3 text-sm" title="Minha conta">
+              👤
+            </Link>
+          )}
           {usuario ? (
             <button
               className="btn-secundario px-3 text-sm"
@@ -68,6 +77,7 @@ export function Layout() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
         <Outlet />
       </main>
+      {usuario && <Notificacoes usuarioId={usuario.id} />}
       <footer className="py-6 text-center text-xs text-stone-400">Cantina Express · projeto acadêmico</footer>
     </div>
   );

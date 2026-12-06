@@ -8,11 +8,12 @@ import { ProdutoController } from '../controllers/ProdutoController.js';
 import { CozinhaController, PedidoController } from '../controllers/PedidoController.js';
 import { SandboxController, WebhookController } from '../controllers/PagamentoController.js';
 import { TurnoController } from '../controllers/TurnoController.js';
+import { AuditoriaController, ContaController, FuncionarioController, RelatorioController } from '../controllers/GestaoController.js';
 
 /** Mapa de rotas da API (cada rota aponta o requisito que atende). */
 export function criarRotas(c: Container) {
   const r = Router();
-  const logado = autenticar(c.auth, c.db);
+  const logado = autenticar(c.auth, c.db, c.sessoes);
 
   const authCtrl = new AuthController(c.auth, c.db, c.config);
   const cardapioCtrl = new CardapioController(c.cardapio, c.calculadora);
@@ -63,6 +64,7 @@ export function criarRotas(c: Container) {
   r.get('/pedidos/:id', logado, pedidoCtrl.detalhar);
   r.post('/pedidos/:id/pagamento', logado, cliente, pedidoCtrl.pagar);
   r.post('/pedidos/:id/cancelamento', logado, cliente, pedidoCtrl.cancelar);
+  r.get('/pedidos/:id/repetir', logado, cliente, pedidoCtrl.repetir); // RF14
 
   // RF05 — confirmação de pagamento: só o gateway chama (assinatura HMAC, sem login)
   r.post('/pagamentos/webhook/:metodo', webhookCtrl.receber);
@@ -77,6 +79,22 @@ export function criarRotas(c: Container) {
   r.get('/turnos', logado, admin, turnoCtrl.listar);
   r.post('/turnos', logado, admin, turnoCtrl.criar);
   r.put('/turnos/:id', logado, admin, turnoCtrl.atualizar);
+
+  // RF07 / RNF07 — conta do usuário (preferências e LGPD)
+  const contaCtrl = new ContaController(c.usuarios);
+  r.patch('/conta/preferencias', logado, contaCtrl.preferencias);
+  r.get('/conta/dados', logado, contaCtrl.exportar);
+  r.delete('/conta', logado, cliente, contaCtrl.excluir);
+
+  // RF17 — funcionários
+  const funcCtrl = new FuncionarioController(c.usuarios);
+  r.get('/funcionarios', logado, admin, funcCtrl.listar);
+  r.post('/funcionarios', logado, admin, funcCtrl.criar);
+  r.patch('/funcionarios/:id', logado, admin, funcCtrl.atualizar);
+
+  // RF13 — relatórios; RNF12 — auditoria
+  r.get('/relatorios/vendas', logado, admin, new RelatorioController(c.relatorios).vendas);
+  r.get('/auditoria', logado, admin, new AuditoriaController(c.auditoria).listar);
 
   // Simulação dos sistemas externos de pagamento (apenas em modo sandbox)
   if (c.config.sandboxPagamentos) {

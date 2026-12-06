@@ -10,10 +10,12 @@
 | Banco de dados | PostgreSQL + Prisma (ORM) | Relacional, adequado para pedidos e pagamentos |
 | Cliente web | React + TypeScript | Responsivo; também serve para a tela da cozinha |
 | Tempo real | WebSocket (Socket.IO) | Atualização da fila e do status sem recarregar (RF06, RF09) |
-| Testes | Jest + Supertest | Testes unitários e de aceite da API (RNF09) |
+| Testes | Vitest + Supertest *(planejado: Jest — trocado, ver ADR-07)* | Testes unitários e de aceite da API (RNF09) |
 | Autenticação | JWT + bcrypt | RNF05 |
 
 > A stack é uma sugestão; os conceitos valem também para Java/Spring, Python/Django etc.
+>
+> **Stack implementada:** a lista completa (com versões e o motivo de cada escolha) está no [README](../../README.md#stack) e nas [ADRs](../adr/README.md).
 
 ## Arquitetura cliente-servidor
 

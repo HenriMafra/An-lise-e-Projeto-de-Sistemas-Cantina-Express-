@@ -8,6 +8,7 @@ import type { TurnoService } from './TurnoService.js';
 import type { PagamentoFactory } from '../payments/PagamentoFactory.js';
 import type { EventoPagamento } from '../payments/GatewayPagamento.js';
 import type { Ator } from '../shared/tipos.js';
+import { fimDoTurno } from '../domain/JanelasRetirada.js';
 import { cantinaPodeCancelar, clientePodeCancelar, garantirTransicao, STATUS_ABERTOS, STATUS_FILA } from '../domain/StatusPedido.js';
 import { ConflitoError, NaoEncontradoError, RegraNegocioError } from '../shared/erros.js';
 
@@ -204,6 +205,49 @@ export class PedidoService {
     const pendentes = await this.db.pagamento.findMany({ where: { status: 'CONFIRMADO', pedido: { status: 'CANCELADO' } } });
     for (const p of pendentes) await this.estornar(p);
     return pendentes.length;
+  }
+
+  /**
+   * RN04: pedido PRONTO não retirado até o fim do turno vira NAO_RETIRADO, sem estorno
+   * (o cliente foi avisado antes de pagar). Executado pelo agendador.
+   */
+  async marcarNaoRetirados() {
+    const prontos = await this.db.pedido.findMany({ where: { status: 'PRONTO' }, include: { turno: true } });
+    const agora = this.relogio.agora();
+    let n = 0;
+    for (const p of prontos) {
+      if (fimDoTurno(p.retiradaEm, p.turno.fim) > agora) continue;
+      await this.transicionar(p, 'NAO_RETIRADO', { atorId: null, motivo: 'Fim do turno', extra: { finalizadoEm: agora } }).catch(() => {});
+      n++;
+    }
+    return n;
+  }
+
+  /**
+   * RF14: "Repetir" monta o carrinho com os itens e adicionais AINDA disponíveis,
+   * aos preços ATUAIS (recalculados pela CalculadoraPreco, não os do pedido antigo).
+   */
+  async repetir(ator: Ator, pedidoId: string) {
+    const pedido = await this.detalhar(ator, pedidoId);
+    const produtos = await this.db.produto.findMany({
+      where: { id: { in: pedido.itens.map((i) => i.produtoId) } },
+      include: { adicionais: { include: { adicional: true } } },
+    });
+    const avisos: string[] = [];
+    const itens: ItemSolicitado[] = [];
+    for (const item of pedido.itens) {
+      const produto = produtos.find((p) => p.id === item.produtoId);
+      if (!produto || !produto.ativo || produto.esgotado) {
+        avisos.push(`${item.nomeProduto} não está disponível agora`);
+        continue;
+      }
+      const permitidos = new Set(produto.adicionais.filter((pa) => pa.adicional.ativo).map((pa) => pa.adicionalId));
+      const mantidos = item.adicionais.map((a) => a.adicionalId).filter((id) => permitidos.has(id));
+      if (mantidos.length < item.adicionais.length) avisos.push(`Alguns adicionais de ${item.nomeProduto} saíram do cardápio`);
+      itens.push({ produtoId: item.produtoId, quantidade: item.quantidade, adicionais: mantidos });
+    }
+    const cotacao = itens.length ? await this.calculadora.cotar(itens) : { itens: [], indisponiveis: [], totalCentavos: 0 };
+    return { ...cotacao, avisos };
   }
 
   // ─────────────── Cozinha (RF09, RF10) ───────────────

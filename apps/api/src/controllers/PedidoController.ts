@@ -36,6 +36,9 @@ export class PedidoController {
     res.json(a.perfil === 'CLIENTE' ? PedidoView.paraCliente(pedido) : PedidoView.paraCozinha(pedido));
   };
 
+  /** RF14 — monta o carrinho de um pedido anterior com o que ainda está disponível, a preços atuais. */
+  repetir = async (req: Request, res: Response) => res.json(await this.pedidos.repetir(ator(req), idParam.parse(req.params).id));
+
   meus = async (req: Request, res: Response) => res.json((await this.pedidos.meus(ator(req))).map(PedidoView.paraCliente));
 
   cancelar = async (req: Request, res: Response) => {

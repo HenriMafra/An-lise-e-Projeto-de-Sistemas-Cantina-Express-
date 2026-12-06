@@ -15,12 +15,20 @@ import { PagamentoFactory } from './payments/PagamentoFactory.js';
 import { CartaoGatewayAdapter, PixGatewayAdapter } from './payments/adapters.js';
 import { enviarHttp, PixProviderSDK } from './payments/sandbox/PixProviderSDK.js';
 import { CartaoProviderSDK } from './payments/sandbox/CartaoProviderSDK.js';
+import { EmailNotificador, PushNotificador, type CanalPush } from './notifications/Notificador.js';
+import { NotificadorFactory } from './notifications/NotificadorFactory.js';
+import { NotificacaoService } from './services/NotificacaoService.js';
+import { AuditoriaService } from './services/AuditoriaService.js';
+import { UsuarioService } from './services/UsuarioService.js';
+import { RelatorioService } from './services/RelatorioService.js';
+import { CacheSessoes } from './middlewares/autenticacao.js';
 
 export interface Substituicoes {
   mailer?: Mailer;
   relogio?: Relogio;
   /** Como os gateways simulados entregam o webhook (nos testes: direto na app, sem rede). */
   entregarWebhook?: typeof enviarHttp;
+  push?: CanalPush;
 }
 
 /**
@@ -65,7 +73,28 @@ export function criarContainer(sub: Substituicoes = {}) {
     if (produto) await pedidos.cancelarAbertosComProduto(produtoId, produto.nome);
   });
 
-  return { config, db, eventos, mailer, auth, calculadora, cardapio, produtos, relogio, turnos, sdkPix, sdkCartao, pagamentos, pedidos };
+  // RF07 — notificações. O canal de push é ligado depois, quando o WebSocket sobe (server.ts).
+  const ponte: { push?: CanalPush } = { push: sub.push };
+  const notificadores = new NotificadorFactory('EMAIL')
+    .registrar(new EmailNotificador(mailer))
+    .registrar(new PushNotificador(() => ponte.push));
+  const notificacoes = new NotificacaoService(db, notificadores, config.webUrl);
+  notificacoes.ouvir(eventos);
+
+  // RNF12 — auditoria (outro ouvinte dos mesmos eventos).
+  const auditoria = new AuditoriaService(db);
+  auditoria.ouvir(eventos);
+
+  const usuarios = new UsuarioService(db, eventos);
+  const sessoes = new CacheSessoes();
+  eventos.on('usuario.alterado', (e) => sessoes.invalidar(e.usuarioId));
+  const relatorios = new RelatorioService(db);
+
+  return {
+    config, db, eventos, mailer, auth, calculadora, cardapio, produtos, relogio, turnos, sdkPix, sdkCartao, pagamentos, pedidos,
+    notificacoes, auditoria, usuarios, relatorios, sessoes,
+    ligarPush: (p: CanalPush) => (ponte.push = p),
+  };
 }
 
 export type Container = ReturnType<typeof criarContainer>;

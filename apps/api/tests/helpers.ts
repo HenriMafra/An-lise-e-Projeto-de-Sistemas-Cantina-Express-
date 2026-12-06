@@ -11,6 +11,8 @@ import type { Express } from 'express';
 /** Segunda-feira, 7/12/2026, 10:00 em Brasília (13:00 UTC). */
 export const SEGUNDA_10H = new Date('2026-12-07T13:00:00.000Z');
 
+const containers: ReturnType<typeof criarContainer>[] = [];
+
 /** Cria uma aplicação nova (container novo) para cada arquivo de teste. */
 export function criarAmbiente() {
   const mailer = new MemoriaMailer();
@@ -23,6 +25,7 @@ export function criarAmbiente() {
   };
   const c = criarContainer({ mailer, relogio, entregarWebhook });
   c.sdkCartao.processamentoMs = 0;
+  containers.push(c);
   app = criarApp(c);
   return { c, app, mailer, relogio, api: () => request(app!) };
 }
@@ -73,6 +76,10 @@ export async function limparBanco() {
   const tabelas = await db.$queryRaw<{ tablename: string }[]>`
     SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
   if (tabelas.length) await db.$executeRawUnsafe(`TRUNCATE ${tabelas.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`);
+  for (const c of containers) {
+    c.turnos.limparCache();
+    c.cardapio.invalidar();
+  }
 }
 
 let seq = 0;

@@ -17,7 +17,8 @@ export class Database {
 
   static get(): PrismaClient {
     if (!Database.cliente) {
-      const adapter = new PrismaPg({ connectionString: Config.get().databaseUrl });
+      const config = Config.get();
+      const adapter = new PrismaPg({ connectionString: config.databaseUrl, max: config.dbPoolMax });
       Database.cliente = new PrismaClient({ adapter });
     }
     return Database.cliente;

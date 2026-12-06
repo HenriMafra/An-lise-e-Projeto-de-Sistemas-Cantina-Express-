@@ -1,5 +1,5 @@
-# Infraestrutura de desenvolvimento: banco PostgreSQL + Mailpit (caixa de e-mail falsa).
-#   docker compose up -d
+# Desenvolvimento:  docker compose up -d            → PostgreSQL + Mailpit
+# Sistema completo: docker compose --profile app up --build → + API e site em http://localhost:8080
 # Mailpit: http://localhost:8025 (veja os e-mails de confirmação e de "pedido pronto")
 services:
   db:
@@ -20,6 +20,19 @@ services:
   mailpit:
     image: axllent/mailpit:latest
     ports: ['8025:8025', '1025:1025']
+
+  app:
+    profiles: [app]
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/cantina
+      JWT_SECRET: troque-este-segredo-em-producao-123
+      API_URL: http://localhost:8080
+      WEB_URL: http://localhost:8080
+      SMTP_URL: smtp://mailpit:1025
+    ports: ['8080:3333']
 
 volumes:
   dbdata:

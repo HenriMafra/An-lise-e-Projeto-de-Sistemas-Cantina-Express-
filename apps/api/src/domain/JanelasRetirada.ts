@@ -27,12 +27,15 @@ export interface Janela {
 export function janelasDoDia(turnos: TurnoConfig[], agora: Date, antecedenciaMin: number): Janela[] {
   const hoje = partesLocais(agora);
   const limite = agora.getTime() + antecedenciaMin * 60_000;
+  // Converte o fuso UMA vez (meia-noite de hoje em Brasília) e soma minutos — o Brasil
+  // não tem horário de verão desde 2019. Otimização achada no perfil de CPU do teste de carga.
+  const meiaNoite = instanteLocal(hoje.ano, hoje.mes, hoje.dia, 0, 0).getTime();
   const janelas: Janela[] = [];
 
   for (const turno of turnos) {
     if (!turno.ativo || !turno.diasSemana.includes(hoje.diaSemana)) continue;
     for (let m = minutosDoDia(turno.inicio); m + DURACAO_JANELA_MIN <= minutosDoDia(turno.fim); m += DURACAO_JANELA_MIN) {
-      const inicio = instanteLocal(hoje.ano, hoje.mes, hoje.dia, Math.floor(m / 60), m % 60);
+      const inicio = new Date(meiaNoite + m * 60_000);
       if (inicio.getTime() < limite) continue;
       janelas.push({ inicio, turnoId: turno.id, turnoNome: turno.nome, capacidade: turno.capacidadePorJanela });
     }

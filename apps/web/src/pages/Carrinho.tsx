@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { reais } from '../lib/formato';
@@ -11,6 +11,7 @@ import { Checkout } from './Checkout';
 /** RF03 — carrinho. Os valores exibidos vêm da cotação do servidor (Decorators). */
 export function Carrinho() {
   const carrinho = useCarrinho();
+  const avisosRepeticao = (useLocation().state as { avisos?: string[] } | null)?.avisos ?? [];
   const corpo = carrinho.itens.map(({ produtoId, quantidade, adicionais }) => ({ produtoId, quantidade, adicionais }));
   const { data: cotacao, isFetching } = useQuery({
     queryKey: ['cotacao', corpo],
@@ -42,6 +43,11 @@ export function Carrinho() {
     <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
       <section className="cartao divide-y divide-stone-100">
         <h1 className="p-4 text-xl font-bold">Seu carrinho</h1>
+        {avisosRepeticao.length > 0 && (
+          <div className="p-4">
+            <Aviso tipo="alerta">Pedido repetido com os preços de hoje. {avisosRepeticao.join('. ')}.</Aviso>
+          </div>
+        )}
         {indisponiveis.length > 0 && (
           <div className="p-4">
             <Aviso tipo="alerta">Removemos itens indisponíveis: {indisponiveis.map((i) => i.motivo).join('; ')}</Aviso>

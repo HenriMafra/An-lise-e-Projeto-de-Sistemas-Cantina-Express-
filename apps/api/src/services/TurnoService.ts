@@ -1,6 +1,6 @@
 import type { Db } from '../database/Database.js';
 import type { Relogio } from '../domain/Relogio.js';
-import { janelasDoDia, type Janela } from '../domain/JanelasRetirada.js';
+import { janelasDoDia, type Janela, type TurnoConfig } from '../domain/JanelasRetirada.js';
 import { minutosDoDia } from '../domain/horario.js';
 import { ErroValidacao, NaoEncontradoError } from '../shared/erros.js';
 
@@ -24,11 +24,18 @@ export interface JanelaDisponivel {
 
 /** Turnos, capacidade e janelas de retirada (RF04, RF15, RN01, RN06). */
 export class TurnoService {
+  /** Os turnos mudam raramente: cache de 30 s, limpo a cada alteração (RF15). */
+  private cacheTurnos: { turnos: Promise<TurnoConfig[]>; expira: number } | undefined;
+
   constructor(
     private readonly db: Db,
     private readonly relogio: Relogio,
     private readonly antecedenciaMin: number,
   ) {}
+
+  limparCache() {
+    this.cacheTurnos = undefined;
+  }
 
   listar() {
     return this.db.turno.findMany({ orderBy: { inicio: 'asc' } });
@@ -40,6 +47,7 @@ export class TurnoService {
 
   async criar(d: DadosTurno) {
     this.validar(d);
+    this.cacheTurnos = undefined;
     return this.db.turno.create({ data: d });
   }
 
@@ -47,13 +55,16 @@ export class TurnoService {
     const atual = await this.db.turno.findUnique({ where: { id } });
     if (!atual) throw new NaoEncontradoError('Turno');
     this.validar({ inicio: d.inicio ?? atual.inicio, fim: d.fim ?? atual.fim });
+    this.cacheTurnos = undefined;
     return this.db.turno.update({ where: { id }, data: d });
   }
 
   /** Janelas de hoje (antecedência mínima aplicada), sem contar ocupação. */
   async janelas(): Promise<Janela[]> {
-    const turnos = await this.db.turno.findMany({ where: { ativo: true } });
-    return janelasDoDia(turnos, this.relogio.agora(), this.antecedenciaMin);
+    if (!this.cacheTurnos || this.cacheTurnos.expira < Date.now()) {
+      this.cacheTurnos = { turnos: this.db.turno.findMany({ where: { ativo: true } }), expira: Date.now() + 30_000 };
+    }
+    return janelasDoDia(await this.cacheTurnos.turnos, this.relogio.agora(), this.antecedenciaMin);
   }
 
   /**

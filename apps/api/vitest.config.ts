@@ -14,6 +14,8 @@ export default defineConfig({
       include: ['src/**/*.ts'],
       exclude: ['src/generated/**', 'src/server.ts'],
       reporter: ['text-summary', 'text', 'html'],
+      // RNF09: o build falha se a cobertura cair abaixo de 70%.
+      thresholds: { statements: 70, lines: 70, functions: 70, branches: 60 },
     },
   },
 });

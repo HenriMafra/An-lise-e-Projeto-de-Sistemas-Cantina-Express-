@@ -39,9 +39,11 @@ export function ligarTempoReal(http: HttpServer, c: Container) {
     io.emit('cardapio:alterado', e);
   });
 
-  /** Informa se o usuário está com o site aberto agora (usado pelo push na Entrega 4). */
-  const estaConectado = async (usuarioId: string) => (await io.in(`usuario:${usuarioId}`).fetchSockets()).length > 0;
-  const enviarAoUsuario = (usuarioId: string, evento: string, dados: unknown) => io.to(`usuario:${usuarioId}`).emit(evento, dados);
+  // Canal de push (RF07): disponível quando o usuário está com o site aberto.
+  c.ligarPush({
+    estaConectado: async (usuarioId) => (await io.in(`usuario:${usuarioId}`).fetchSockets()).length > 0,
+    enviar: (usuarioId, mensagem) => io.to(`usuario:${usuarioId}`).emit('notificacao', mensagem),
+  });
 
-  return { io, estaConectado, enviarAoUsuario };
+  return io;
 }

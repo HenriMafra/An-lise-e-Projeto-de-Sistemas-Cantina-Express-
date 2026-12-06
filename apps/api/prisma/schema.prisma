@@ -31,7 +31,9 @@ model Usuario {
   emailConfirmado   Boolean          @default(false) @map("email_confirmado")
   ativo             Boolean          @default(true)
   criadoEm          DateTime         @default(now()) @map("criado_em")
+  anonimizadoEm     DateTime?        @map("anonimizado_em") /// RNF07 (LGPD): conta excluída a pedido do titular
   pedidos           Pedido[]
+  logs              LogAuditoria[]
 
   @@map("usuario")
 }
@@ -184,4 +186,22 @@ model Pagamento {
   @@index([pedidoId])
   @@index([status, confirmadoEm])
   @@map("pagamento")
+}
+
+// ───────────────────────── Semana 4: auditoria ─────────────────────────
+
+/// RNF12: toda mudança de status e de preço fica registrada, com quem fez (ou "sistema") e quando.
+model LogAuditoria {
+  id         String   @id @default(uuid())
+  usuarioId  String?  @map("usuario_id") /// null = ação automática do sistema
+  acao       String
+  entidade   String
+  entidadeId String   @map("entidade_id")
+  detalhes   Json?
+  dataHora   DateTime @default(now()) @map("data_hora")
+  usuario    Usuario? @relation(fields: [usuarioId], references: [id])
+
+  @@index([entidade, entidadeId])
+  @@index([dataHora])
+  @@map("log_auditoria")
 }

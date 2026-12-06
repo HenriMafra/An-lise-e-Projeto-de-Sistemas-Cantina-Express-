@@ -12,6 +12,8 @@ const esquema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().default(3333),
   DATABASE_URL: z.string().min(1),
+  /** Conexões simultâneas com o PostgreSQL por instância da API. */
+  DB_POOL_MAX: z.coerce.number().default(20),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET precisa ter pelo menos 16 caracteres'),
   JWT_EXPIRACAO: z.string().default('8h'),
   DOMINIOS_INSTITUCIONAIS: z.string().default('sempreceub.com,ceub.edu.br'),
@@ -26,6 +28,8 @@ const esquema = z.object({
   PIX_WEBHOOK_SECRET: z.string().default('segredo-webhook-pix-sandbox'),
   CARTAO_WEBHOOK_SECRET: z.string().default('segredo-webhook-cartao-sandbox'),
   SANDBOX_PAGAMENTOS: z.enum(['true', 'false']).default('true'),
+  /** Pasta do site compilado (apps/web/dist). Se existir, a API também serve o site (deploy em 1 container). */
+  WEB_DIST: z.string().optional(),
 });
 
 export class Config {
@@ -34,6 +38,7 @@ export class Config {
   readonly ambiente: 'development' | 'test' | 'production';
   readonly porta: number;
   readonly databaseUrl: string;
+  readonly dbPoolMax: number;
   readonly jwtSecret: string;
   readonly jwtExpiracao: string;
   readonly dominiosInstitucionais: string[];
@@ -48,12 +53,14 @@ export class Config {
   readonly pixWebhookSecret: string;
   readonly cartaoWebhookSecret: string;
   readonly sandboxPagamentos: boolean;
+  readonly webDist?: string;
 
   private constructor() {
     const env = esquema.parse(process.env);
     this.ambiente = env.NODE_ENV;
     this.porta = env.PORT;
     this.databaseUrl = env.DATABASE_URL;
+    this.dbPoolMax = env.DB_POOL_MAX;
     this.jwtSecret = env.JWT_SECRET;
     this.jwtExpiracao = env.JWT_EXPIRACAO;
     this.dominiosInstitucionais = env.DOMINIOS_INSTITUCIONAIS.split(',').map((d) => d.trim().toLowerCase()).filter(Boolean);
@@ -68,6 +75,7 @@ export class Config {
     this.pixWebhookSecret = env.PIX_WEBHOOK_SECRET;
     this.cartaoWebhookSecret = env.CARTAO_WEBHOOK_SECRET;
     this.sandboxPagamentos = env.SANDBOX_PAGAMENTOS === 'true';
+    this.webDist = env.WEB_DIST || undefined;
   }
 
   static get(): Config {

@@ -21,6 +21,11 @@ Serve para responder "por que vocês fizeram assim?" com argumento, não com "po
 | ADR-14 | Código de retirada único só entre pedidos abertos: **índice único parcial** no PostgreSQL | Validar só no código | O banco garante a regra mesmo com requisições simultâneas (RF10) | 3 |
 | ADR-15 | Tarefas automáticas (RN02, estornos pendentes) em um agendador dentro da API, idempotentes | Fila externa (Redis/BullMQ) | Suficiente para a escala; idempotência permite várias instâncias. Evolução: BullMQ | 3 |
 | ADR-16 | Relógio injetável (`Relogio`) | Usar `new Date()` direto | Regras de horário testáveis em qualquer dia/hora (DIP) | 3 |
+| ADR-17 | Notificação push pelo WebSocket já aberto, com **fallback para e-mail** escolhido pela `NotificadorFactory` | Web Push (service worker + VAPID) ou Firebase | Reaproveita a conexão do RF06, não depende de fornecedor; o critério do RF07 ("sem push, vai por e-mail") vira regra da factory | 4 |
+| ADR-18 | Exclusão de conta = **anonimização** dos dados pessoais, mantendo os pedidos | Apagar o usuário e os pedidos | RF13 precisa que o total bata com os pagamentos; LGPD (art. 16) permite manter dado anonimizado | 4 |
+| ADR-19 | Cache de 30 s da sessão (conta ativa) e dos turnos, invalidado por evento | Consultar o banco a cada requisição | Medido com profiler no teste de carga; invalidação por evento mantém o RF17 ("desativado perde acesso na hora") | 4 |
+| ADR-20 | Log estruturado (pino) com escrita **assíncrona** | Log síncrono / `console.log` | 9% da CPU no teste de carga era escrita de log; JSON estruturado é o que ferramentas de log esperam | 4 |
+| ADR-21 | Um único container (API serve o site compilado) + CI no GitHub Actions | Front em CDN separado; deploy manual | Um só deploy, sem CORS em produção; CI impede merge com teste quebrado ou cobertura < 70% (RNF09). Evolução: site em CDN | 4 |
 
 ## Detalhes
 
@@ -49,3 +54,14 @@ se for falsa, responde 401. Webhooks podem chegar repetidos: o processamento é 
 Sem trava: cliente A e B leem "19 pedidos" ao mesmo tempo, os dois inserem → 21 pedidos numa janela de 20.
 Com `SELECT id FROM turno WHERE id = $1 FOR UPDATE` dentro da transação, o segundo espera o primeiro terminar e
 então lê "20" → recebe 409 "Esse horário acabou de lotar". Há um teste com 10 clientes simultâneos provando isso.
+
+### ADR-17 — Por que "push" pelo WebSocket?
+O aluno já mantém uma conexão Socket.IO aberta para acompanhar o pedido (RF06). Quando o pedido fica pronto, a API envia
+o evento `notificacao` para a sala `usuario:<id>`. O site mostra um aviso na tela e, se o usuário permitiu, uma notificação do
+sistema operacional (Notification API). Se não houver conexão aberta, `PushNotificador.disponivelPara()` é falso e a
+`NotificadorFactory` devolve o `EmailNotificador`. Trocar por Web Push no futuro é trocar só o `CanalPush`.
+
+### ADR-19 — Cache com invalidação por evento
+Cache com só TTL obriga a escolher entre "rápido" e "correto". Aqui os dois: o TTL é a rede de segurança e o
+evento (`usuario.alterado`, mudança de turno) limpa a entrada no mesmo instante. Nos testes, cada teste limpa os
+caches junto com o banco para não herdar dados de outro teste.
