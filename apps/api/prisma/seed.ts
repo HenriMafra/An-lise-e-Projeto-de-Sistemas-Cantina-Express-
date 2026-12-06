@@ -52,8 +52,21 @@ async function main() {
   console.info('✔ Dados de demonstração criados. Logins (senha cantina123): admin@cantina.local, cozinha@cantina.local, aluno@sempreceub.com');
 }
 
-/** Dados das entregas seguintes (turnos etc.). */
-async function seedExtra() {}
+/** Semana 3: turnos de funcionamento (seg–sáb, 7h–22h) com 20 pedidos por janela de 10 min (RN01). */
+async function seedExtra() {
+  if ((await db.turno.count()) > 0) return;
+  await db.turno.createMany({
+    data: [
+      { nome: 'Manhã', inicio: '07:00', fim: '12:00', capacidadePorJanela: 20 },
+      { nome: 'Tarde', inicio: '12:00', fim: '18:00', capacidadePorJanela: 20 },
+      { nome: 'Noite', inicio: '18:00', fim: '22:00', capacidadePorJanela: 20 },
+    ],
+  });
+  // Para apresentar fora do horário de funcionamento: SEED_TURNO_DEMO=true npm run db:seed
+  if (process.env.SEED_TURNO_DEMO === 'true') {
+    await db.turno.create({ data: { nome: 'Demonstração', inicio: '00:00', fim: '23:50', capacidadePorJanela: 20, diasSemana: [0, 1, 2, 3, 4, 5, 6] } });
+  }
+}
 
 main()
   .catch((e) => {

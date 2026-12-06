@@ -5,6 +5,9 @@ import { autenticar, autorizar } from '../middlewares/autenticacao.js';
 import { AuthController } from '../controllers/AuthController.js';
 import { CardapioController } from '../controllers/CardapioController.js';
 import { ProdutoController } from '../controllers/ProdutoController.js';
+import { CozinhaController, PedidoController } from '../controllers/PedidoController.js';
+import { SandboxController, WebhookController } from '../controllers/PagamentoController.js';
+import { TurnoController } from '../controllers/TurnoController.js';
 
 /** Mapa de rotas da API (cada rota aponta o requisito que atende). */
 export function criarRotas(c: Container) {
@@ -14,6 +17,11 @@ export function criarRotas(c: Container) {
   const authCtrl = new AuthController(c.auth, c.db, c.config);
   const cardapioCtrl = new CardapioController(c.cardapio, c.calculadora);
   const produtoCtrl = new ProdutoController(c.produtos);
+  const pedidoCtrl = new PedidoController(c.pedidos, c.turnos);
+  const cozinhaCtrl = new CozinhaController(c.pedidos);
+  const webhookCtrl = new WebhookController(c.pagamentos, c.pedidos);
+  const turnoCtrl = new TurnoController(c.turnos);
+  const cliente = autorizar('CLIENTE');
 
   // Limita tentativas de login/cadastro (força bruta). Desligado nos testes.
   const limiteAuth = rateLimit({ windowMs: 15 * 60_000, limit: c.config.ambiente === 'test' ? 10_000 : 50, standardHeaders: true, legacyHeaders: false });
@@ -46,6 +54,37 @@ export function criarRotas(c: Container) {
   r.get('/adicionais', logado, equipe, produtoCtrl.listarAdicionais);
   r.post('/adicionais', logado, admin, produtoCtrl.criarAdicional);
   r.put('/adicionais/:id', logado, admin, produtoCtrl.atualizarAdicional);
+
+
+  // RF04, RF05, RF06, RF08 — pedidos do cliente
+  r.get('/horarios-disponiveis', pedidoCtrl.horarios);
+  r.post('/pedidos', logado, cliente, pedidoCtrl.criar);
+  r.get('/pedidos/meus', logado, cliente, pedidoCtrl.meus);
+  r.get('/pedidos/:id', logado, pedidoCtrl.detalhar);
+  r.post('/pedidos/:id/pagamento', logado, cliente, pedidoCtrl.pagar);
+  r.post('/pedidos/:id/cancelamento', logado, cliente, pedidoCtrl.cancelar);
+
+  // RF05 — confirmação de pagamento: só o gateway chama (assinatura HMAC, sem login)
+  r.post('/pagamentos/webhook/:metodo', webhookCtrl.receber);
+
+  // RF09, RF10, RF16 — cozinha
+  r.get('/cozinha/fila', logado, equipe, cozinhaCtrl.fila);
+  r.patch('/cozinha/pedidos/:id/status', logado, equipe, cozinhaCtrl.mudarStatus);
+  r.post('/cozinha/pedidos/:id/retirada', logado, equipe, cozinhaCtrl.retirada);
+  r.post('/cozinha/pedidos/:id/cancelamento', logado, equipe, cozinhaCtrl.cancelar);
+
+  // RF15 — turnos
+  r.get('/turnos', logado, admin, turnoCtrl.listar);
+  r.post('/turnos', logado, admin, turnoCtrl.criar);
+  r.put('/turnos/:id', logado, admin, turnoCtrl.atualizar);
+
+  // Simulação dos sistemas externos de pagamento (apenas em modo sandbox)
+  if (c.config.sandboxPagamentos) {
+    const sandbox = new SandboxController(c.sdkPix, c.sdkCartao);
+    r.post('/sandbox/pix/:txid/pagar', sandbox.pagarPix);
+    r.post('/sandbox/cartao/tokens', sandbox.tokenizarCartao);
+    r.post('/sandbox/falhas', logado, admin, sandbox.falhas);
+  }
 
   return r;
 }

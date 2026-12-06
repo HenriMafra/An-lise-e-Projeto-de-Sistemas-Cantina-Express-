@@ -5,7 +5,10 @@ import type { Perfil } from '../lib/tipos';
 
 const links: { para: string; texto: string; perfis: Perfil[] }[] = [
   { para: '/', texto: 'Cardápio', perfis: ['CLIENTE', 'ATENDENTE', 'ADMIN'] },
+  { para: '/pedidos', texto: 'Meus pedidos', perfis: ['CLIENTE'] },
+  { para: '/cozinha', texto: 'Cozinha', perfis: ['ATENDENTE', 'ADMIN'] },
   { para: '/admin/produtos', texto: 'Produtos', perfis: ['ADMIN'] },
+  { para: '/admin/turnos', texto: 'Turnos', perfis: ['ADMIN'] },
 ];
 
 export function Layout() {

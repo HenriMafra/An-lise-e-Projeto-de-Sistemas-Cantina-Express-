@@ -31,6 +31,7 @@ model Usuario {
   emailConfirmado   Boolean          @default(false) @map("email_confirmado")
   ativo             Boolean          @default(true)
   criadoEm          DateTime         @default(now()) @map("criado_em")
+  pedidos           Pedido[]
 
   @@map("usuario")
 }
@@ -47,6 +48,7 @@ model Produto {
   criadoEm     DateTime            @default(now()) @map("criado_em")
   atualizadoEm DateTime            @updatedAt @map("atualizado_em")
   adicionais   ProdutoAdicional[]
+  itensPedido  ItemPedido[]
 
   @@index([ativo, categoria])
   @@map("produto")
@@ -71,4 +73,115 @@ model ProdutoAdicional {
 
   @@id([produtoId, adicionalId])
   @@map("produto_adicional")
+}
+
+// ───────────────────────── Semana 3: pedidos, pagamento e cozinha ─────────────────────────
+
+enum StatusPedido {
+  AGUARDANDO_PAGAMENTO
+  PAGO
+  EM_PREPARO
+  PRONTO
+  RETIRADO
+  CANCELADO
+  NAO_RETIRADO
+}
+
+enum MetodoPagamento {
+  PIX
+  CARTAO
+}
+
+enum StatusPagamento {
+  PENDENTE
+  CONFIRMADO
+  RECUSADO
+  CANCELADO
+  ESTORNADO
+}
+
+/// Turno de funcionamento (RF15). As janelas de retirada de 10 min são calculadas a partir dele.
+model Turno {
+  id                  String   @id @default(uuid())
+  nome                String
+  inicio              String   /// "HH:MM" (horário de Brasília)
+  fim                 String   /// "HH:MM" — fim do turno (RN04)
+  capacidadePorJanela Int      @default(20) @map("capacidade_por_janela") /// RN01
+  diasSemana          Int[]    @default([1, 2, 3, 4, 5, 6]) @map("dias_semana") /// 0 = domingo
+  ativo               Boolean  @default(true)
+  pedidos             Pedido[]
+
+  @@map("turno")
+}
+
+model Pedido {
+  id                 String       @id @default(uuid())
+  numero             Int          @default(autoincrement()) @unique /// número curto exibido na cozinha
+  usuarioId          String       @map("usuario_id")
+  turnoId            String       @map("turno_id")
+  retiradaEm         DateTime     @map("retirada_em") /// início da janela de 10 min escolhida
+  status             StatusPedido @default(AGUARDANDO_PAGAMENTO)
+  totalCentavos      Int          @map("total_centavos")
+  codigoRetirada     String       @map("codigo_retirada") /// 4 dígitos (RF10)
+  motivoCancelamento String?      @map("motivo_cancelamento")
+  expiraEm           DateTime     @map("expira_em") /// RN02: criado + 10 min
+  criadoEm           DateTime     @default(now()) @map("criado_em")
+  atualizadoEm       DateTime     @updatedAt @map("atualizado_em")
+  pagoEm             DateTime?    @map("pago_em")
+  prontoEm           DateTime?    @map("pronto_em")
+  finalizadoEm       DateTime?    @map("finalizado_em")
+  usuario            Usuario      @relation(fields: [usuarioId], references: [id])
+  turno              Turno        @relation(fields: [turnoId], references: [id])
+  itens              ItemPedido[]
+  pagamentos         Pagamento[]
+
+  @@index([turnoId, retiradaEm])
+  @@index([status, retiradaEm])
+  @@index([usuarioId, criadoEm])
+  @@map("pedido")
+}
+
+/// Os nomes e preços são COPIADOS para o pedido: mudar o cardápio não altera pedidos feitos (RN05).
+model ItemPedido {
+  id                    String          @id @default(uuid())
+  pedidoId              String          @map("pedido_id")
+  produtoId             String          @map("produto_id")
+  nomeProduto           String          @map("nome_produto")
+  quantidade            Int
+  precoUnitarioCentavos Int             @map("preco_unitario_centavos")
+  pedido                Pedido          @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+  produto               Produto         @relation(fields: [produtoId], references: [id])
+  adicionais            ItemAdicional[]
+
+  @@map("item_pedido")
+}
+
+model ItemAdicional {
+  id            String     @id @default(uuid())
+  itemId        String     @map("item_id")
+  adicionalId   String     @map("adicional_id")
+  nome          String
+  precoCentavos Int        @map("preco_centavos")
+  item          ItemPedido @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@map("item_adicional")
+}
+
+/// Uma tentativa de pagamento. Dados de cartão NUNCA são guardados, só a referência do gateway (RNF07).
+model Pagamento {
+  id                String          @id @default(uuid())
+  pedidoId          String          @map("pedido_id")
+  metodo            MetodoPagamento
+  status            StatusPagamento @default(PENDENTE)
+  valorCentavos     Int             @map("valor_centavos")
+  referenciaGateway String          @unique @map("referencia_gateway")
+  pixCopiaECola     String?         @map("pix_copia_e_cola")
+  criadoEm          DateTime        @default(now()) @map("criado_em")
+  confirmadoEm      DateTime?       @map("confirmado_em")
+  estornadoEm       DateTime?       @map("estornado_em")
+  pedido            Pedido          @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+
+  @@index([pedidoId])
+  @@index([status, confirmadoEm])
+  @@map("pagamento")
 }

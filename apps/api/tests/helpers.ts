@@ -5,13 +5,66 @@ import { Database } from '../src/database/Database.js';
 import { AuthService } from '../src/services/AuthService.js';
 import { MemoriaMailer } from '../src/notifications/Mailer.js';
 import type { Perfil } from '../src/generated/prisma/client.js';
+import { RelogioFixo } from '../src/domain/Relogio.js';
+import type { Express } from 'express';
+
+/** Segunda-feira, 7/12/2026, 10:00 em Brasília (13:00 UTC). */
+export const SEGUNDA_10H = new Date('2026-12-07T13:00:00.000Z');
 
 /** Cria uma aplicação nova (container novo) para cada arquivo de teste. */
 export function criarAmbiente() {
   const mailer = new MemoriaMailer();
-  const c = criarContainer({ mailer });
-  const app = criarApp(c);
-  return { c, app, mailer, api: () => request(app) };
+  const relogio = new RelogioFixo(SEGUNDA_10H);
+  let app: Express | undefined;
+  // Os gateways simulados entregam o webhook direto na aplicação (sem rede).
+  const entregarWebhook = async (url: string, corpo: string, cabecalhos: Record<string, string>) => {
+    const r = await request(app!).post(new URL(url).pathname).set(cabecalhos).set('content-type', 'application/json').send(corpo);
+    if (r.status >= 300) throw new Error(`webhook ${r.status}`);
+  };
+  const c = criarContainer({ mailer, relogio, entregarWebhook });
+  c.sdkCartao.processamentoMs = 0;
+  app = criarApp(c);
+  return { c, app, mailer, relogio, api: () => request(app!) };
+}
+
+/** Espera uma condição assíncrona ficar verdadeira (ex.: webhook do cartão chegar). */
+export async function esperarAte(condicao: () => Promise<boolean>, ms = 3000) {
+  const fim = Date.now() + ms;
+  while (Date.now() < fim) {
+    if (await condicao()) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error('Condição não satisfeita a tempo');
+}
+
+export async function criarTurno(dados: { inicio?: string; fim?: string; capacidadePorJanela?: number } = {}) {
+  return Database.get().turno.create({
+    data: { nome: 'Manhã', inicio: dados.inicio ?? '07:00', fim: dados.fim ?? '12:00', capacidadePorJanela: dados.capacidadePorJanela ?? 20, diasSemana: [1, 2, 3, 4, 5, 6] },
+  });
+}
+
+/** Monta o cenário completo: turno, produto, cliente logado e um pedido criado. */
+export async function cenarioPedido(amb: ReturnType<typeof criarAmbiente>, opcoes: { capacidade?: number } = {}) {
+  await criarTurno({ capacidadePorJanela: opcoes.capacidade });
+  const { produto, adicionais } = await criarProduto({ precoCentavos: 1500, adicionais: [{ nome: 'Ovo', precoCentavos: 200 }] });
+  const cliente = await logarComo(amb.c, 'CLIENTE');
+  const horarios = (await amb.api().get('/api/horarios-disponiveis')).body as { inicio: string }[];
+  const criarPedido = async (auth = cliente.auth) =>
+    amb
+      .api()
+      .post('/api/pedidos')
+      .set(auth)
+      .send({ itens: [{ produtoId: produto.id, quantidade: 1, adicionais: [adicionais[0].id] }], retiradaEm: horarios[0].inicio });
+  const pedido = (await criarPedido()).body;
+  return { produto, adicionais, cliente, horarios, pedido, criarPedido };
+}
+
+/** Paga um pedido por Pix e simula o cliente pagando no banco (webhook). */
+export async function pagarComPix(amb: ReturnType<typeof criarAmbiente>, pedidoId: string, auth: Record<string, string>) {
+  const r = await amb.api().post(`/api/pedidos/${pedidoId}/pagamento`).set(auth).send({ metodo: 'PIX' });
+  await amb.c.sdkPix.simularPagamento(r.body.pagamento.referencia);
+  await amb.c.eventos.aguardar();
+  return r;
 }
 
 /** Apaga todos os dados (mantém a estrutura) para cada teste começar do zero. */

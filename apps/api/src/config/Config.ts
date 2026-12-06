@@ -20,6 +20,12 @@ const esquema = z.object({
   SMTP_URL: z.string().optional(),
   EMAIL_REMETENTE: z.string().default('Cantina Express <nao-responda@cantina.local>'),
   CACHE_CARDAPIO_SEGUNDOS: z.coerce.number().default(60),
+  ANTECEDENCIA_MINUTOS: z.coerce.number().default(15),
+  MINUTOS_PARA_PAGAR: z.coerce.number().default(10),
+  GATEWAY_TIMEOUT_MS: z.coerce.number().default(30_000),
+  PIX_WEBHOOK_SECRET: z.string().default('segredo-webhook-pix-sandbox'),
+  CARTAO_WEBHOOK_SECRET: z.string().default('segredo-webhook-cartao-sandbox'),
+  SANDBOX_PAGAMENTOS: z.enum(['true', 'false']).default('true'),
 });
 
 export class Config {
@@ -36,6 +42,12 @@ export class Config {
   readonly smtpUrl?: string;
   readonly emailRemetente: string;
   readonly cacheCardapioSegundos: number;
+  readonly antecedenciaMinutos: number;
+  readonly minutosParaPagar: number;
+  readonly gatewayTimeoutMs: number;
+  readonly pixWebhookSecret: string;
+  readonly cartaoWebhookSecret: string;
+  readonly sandboxPagamentos: boolean;
 
   private constructor() {
     const env = esquema.parse(process.env);
@@ -50,6 +62,12 @@ export class Config {
     this.smtpUrl = env.SMTP_URL || undefined;
     this.emailRemetente = env.EMAIL_REMETENTE;
     this.cacheCardapioSegundos = env.CACHE_CARDAPIO_SEGUNDOS;
+    this.antecedenciaMinutos = env.ANTECEDENCIA_MINUTOS;
+    this.minutosParaPagar = env.MINUTOS_PARA_PAGAR;
+    this.gatewayTimeoutMs = env.GATEWAY_TIMEOUT_MS;
+    this.pixWebhookSecret = env.PIX_WEBHOOK_SECRET;
+    this.cartaoWebhookSecret = env.CARTAO_WEBHOOK_SECRET;
+    this.sandboxPagamentos = env.SANDBOX_PAGAMENTOS === 'true';
   }
 
   static get(): Config {
